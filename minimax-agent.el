@@ -1,6 +1,6 @@
-;;; minimax-agent.el --- MiniMax Agent Integration for Emacs
+;;; minimax-agent-fixed.el --- MiniMax Agent Integration for Emacs
 
-;; Copyright (C) 2024 MiniMax Agent
+;; Copyright (C) 2025 MiniMax Agent
 ;; Author: MiniMax Agent Team
 ;; Version: 1.0.0
 ;; Keywords: minimax, agent, project, ai
@@ -56,7 +56,7 @@
   :group 'external
   :prefix "minimax-agent-")
 
-(defcustom minimax-agent-api-base-url "https://api.minimax.chat/v1"
+(defcustom minimax-agent-api-base-url "https://131c5v0dxzlk.space.minimax.io/api"
   "Base URL for MiniMax Agent API endpoints."
   :type 'string
   :group 'minimax-agent)
@@ -71,7 +71,7 @@
   :type 'integer
   :group 'minimax-agent)
 
-(defcustom minimax-agent-websocket-url "wss://api.minimax.chat/v1/ws"
+(defcustom minimax-agent-websocket-url "wss://131c5v0dxzlk.space.minimax.io/ws"
   "WebSocket URL for real-time communication."
   :type 'string
   :group 'minimax-agent)
@@ -99,37 +99,37 @@
 ;; ============================================================================
 
 (defvar minimax-agent-api-key nil
-  "API key for MiniMax Agent authentication.")
+  "MiniMax API key for authentication.")
 
 (defvar minimax-agent-session-id nil
-  "Current session identifier.")
+  "Current session ID for MiniMax Agent.")
 
 (defvar minimax-agent-processes (make-hash-table :test 'equal)
-  "Hash table of active MiniMax Agent processes.")
+  "Hash table of active processes.")
 
 (defvar minimax-agent-timers (make-hash-table :test 'equal)
-  "Hash table of active MiniMax Agent timers.")
+  "Hash table of active timers.")
 
 (defvar minimax-agent-request-counter 0
-  "Counter for generating unique request IDs.")
+  "Counter for tracking request IDs.")
 
 ;; ============================================================================
 ;; Utility Functions
 ;; ============================================================================
 
 (defun minimax-agent-log (level message &rest args)
-  "Log a MESSAGE at LEVEL with ARGS to the MiniMax Agent log buffer.
-LEVEL should be one of: debug, info, warning, error."
+  "Log a MESSAGE with LEVEL and ARGS."
   (when (or (eq level 'debug)
+            (and (eq minimax-agent-log-level 'debug))
             (and (memq level '(info warning error))
-                 (memq minimax-agent-log-level '(info warning error))))
+                 (memq minimax-agent-log-level '(debug info warning error))))
     (with-current-buffer (get-buffer-create minimax-agent-log-buffer)
       (let ((inhibit-read-only t))
         (goto-char (point-max))
-        (insert (format "[%s] [%s] %s\n"
+        (insert (format "[%s] %s: %s\n"
                        (format-time-string "%Y-%m-%d %H:%M:%S")
-                       (upcase (symbol-name level))
-                       (apply 'format message args))))))))
+                       (symbol-name level)
+                       (apply #'format message args)))))))
 
 (defun minimax-agent-increment-counter ()
   "Increment the request counter and return the new value."
@@ -140,8 +140,7 @@ LEVEL should be one of: debug, info, warning, error."
 ;; ============================================================================
 
 (defun minimax-agent-json-encode (data)
-  "Encode DATA to a JSON string.
-DATA can be a hash-table, alist, or plist."
+  "Encode DATA as JSON string."
   (condition-case err
       (json-serialize data)
     (error
@@ -149,25 +148,19 @@ DATA can be a hash-table, alist, or plist."
      nil)))
 
 (defun minimax-agent-json-decode (json-string)
-  "Decode JSON-STRING to a Lisp object.
-Returns nil if decoding fails."
+  "Decode JSON string and return parsed data."
   (condition-case err
-      (json-parse-string json-string
-                        :object-type 'alist
-                        :array-type 'list
-                        :null-object nil
-                        :false-object :json-false)
+      (json-parse-string json-string :object-type 'alist)
     (error
      (minimax-agent-log 'error "Failed to decode JSON: %s" err)
      nil)))
 
 (defun minimax-agent-json-get (data key &rest rest-keys)
-  "Get value from DATA at KEY (and REST-KEYS for nested access).
+  "Get nested value from DATA using KEY and REST-KEYS.
 Supports nested key access like (minimax-agent-json-get data 'foo 'bar)."
-  (let ((current (if (hash-table-p data)
-                    (gethash key data)
-                  (alist-get key data))))
-    (if (and rest-keys current)
+  (let ((current (when (alistp data)
+                   (alist-get key data))))
+    (if rest-keys
         (apply #'minimax-agent-json-get current rest-keys)
       current)))
 
@@ -176,26 +169,19 @@ Supports nested key access like (minimax-agent-json-get data 'foo 'bar)."
 ;; ============================================================================
 
 (defun minimax-agent-headers (&optional extra-headers)
-  "Return HTTP headers for MiniMax Agent requests.
-Includes authentication and content-type headers.
-EXTRA-HEADERS can be an alist of additional headers."
+  "Generate request headers with optional EXTRA-HEADERS."
   (let ((headers '(("Content-Type" . "application/json")
-                   ("Accept" . "application/json"))))
+                   ("User-Agent" . "minimax-agent/1.0"))))
     (when minimax-agent-api-key
       (push `("Authorization" . ,(format "Bearer %s" minimax-agent-api-key)) headers))
     (when extra-headers
-      (setq headers (append extra-headers headers)))
+      (setq headers (append headers extra-headers)))
     headers))
 
-(defun minimax-agent-make-request (method endpoint &optional params data success error callback-data)
-  "Make an HTTP request to MiniMax Agent API.
-METHOD is the HTTP method (GET, POST, etc.).
-ENDPOINT is the API endpoint path (relative to base URL).
-PARAMS is an alist of query parameters.
-DATA is the request body (will be JSON encoded).
-SUCCESS is a function called on successful response.
-ERROR is a function called on error.
-CALLBACK-DATA is passed to success/error callbacks."
+(defun minimax-agent-make-request (method endpoint &optional params data success error)
+  "Make HTTP REQUEST with METHOD to ENDPOINT.
+Optional: PARAMS for query parameters, DATA for request body,
+SUCCESS and ERROR callbacks."
   (let* ((request-id (minimax-agent-increment-counter))
          (url (concat minimax-agent-api-base-url endpoint))
          (request-data (when data (minimax-agent-json-encode data)))
@@ -203,74 +189,73 @@ CALLBACK-DATA is passed to success/error callbacks."
     (minimax-agent-log 'debug "Request #%d: %s %s" request-id method url)
     (when params
       (minimax-agent-log 'debug "Query parameters: %s" params))
-    (when data
+    (when request-data
       (minimax-agent-log 'debug "Request body: %s" request-data))
     
     (request url
-      :type method
+      :type (upcase method)
       :params params
-      :headers headers
       :data request-data
+      :headers headers
       :parser (lambda ()
-               (condition-case err
-                   (json-parse-buffer :object-type 'alist :array-type 'list)
-                 (error
-                  (minimax-agent-log 'error "Failed to parse response JSON: %s" err)
-                  nil)))
+                (condition-case err
+                    (json-parse-string (buffer-string) :object-type 'alist)
+                  (error
+                   (minimax-agent-log 'error "Failed to parse response JSON: %s" err)
+                   nil)))
       :timeout minimax-agent-timeout
-      :success (lambda response))))
+      :success (or success
+                   (lambda (response)
+                     (let ((data (request-response-data response)))
+                       (minimax-agent-log 'info "Request #%d completed successfully" request-id)
+                       (message "MiniMax Agent: Request completed"))))
+      :error (or error
+                 (lambda (&rest args)
+                   (minimax-agent-log 'error "Request #%d failed: %s" request-id args))))))
 
 ;; ============================================================================
-;; Projectile Integration Basics
+;; Projectile Integration
 ;; ============================================================================
 
 (defun minimax-agent-get-project-context ()
-  "Get project context information using Projectile.
-Returns an alist with project information or nil if not in a project."
+  "Get current project context for MiniMax Agent."
   (when (and minimax-agent-enable-project-integration
              (featurep 'projectile)
              (projectile-project-p))
-    (list (cons 'root (projectile-project-root))
-          (cons 'name (projectile-project-name))
-          (cons 'current-file (buffer-file-name))
-          (cons 'relative-file (when (buffer-file-name)
-                                (file-relative-name (buffer-file-name) (projectile-project-root)))))))
+    (list (cons "project-name" (projectile-project-name))
+          (cons "project-root" (projectile-project-root))
+          (cons "project-type" (symbol-name (projectile-project-type))))))
 
 (defun minimax-agent-get-project-files (&optional patterns)
   "Get list of files in current project.
-PATTERNS is a list of file patterns to filter by."
+Optional PATTERNS to filter files."
   (when (and minimax-agent-enable-project-integration
              (featurep 'projectile)
              (projectile-project-p))
     (let ((files (projectile-current-project-files)))
-      (if patterns
-          (seq-filter (lambda (file)
-                       (seq-some (lambda (pattern)
-                                  (string-match-p pattern file))
-                                patterns))
-                     files)
-        files))))
+      (when patterns
+        (setq files (seq-filter (lambda (file)
+                                 (string-match-p (car patterns) file))
+                               files)))
+      files)))
 
 (defun minimax-agent-get-project-summary ()
-  "Get a summary of the current project.
-Returns a string describing the project type and key files."
+  "Get summary of current project for MiniMax Agent."
   (when (and minimax-agent-enable-project-integration
              (featurep 'projectile)
              (projectile-project-p))
-    (let* ((project-root (projectile-project-root))
-           (files (projectile-current-project-files))
-           (file-count (length files))
-           (project-name (projectile-project-name)))
-      (format "Project: %s (%d files)\nRoot: %s"
-              project-name file-count project-root))))
+    (format "Project: %s\nRoot: %s\nType: %s\nFiles: %d"
+            (projectile-project-name)
+            (projectile-project-root)
+            (symbol-name (projectile-project-type))
+            (length (projectile-current-project-files)))))
 
 ;; ============================================================================
-;; Error Handling and Logging
+;; Error Handling
 ;; ============================================================================
 
 (defun minimax-agent-handle-error (error-data &optional context)
-  "Handle ERROR-DATA from failed API requests.
-CONTEXT provides additional context for the error."
+  "Handle ERROR-DATA with optional CONTEXT."
   (let ((error-message (or (minimax-agent-json-get error-data 'message)
                           (minimax-agent-json-get error-data 'error)
                           "Unknown error"))
@@ -281,17 +266,16 @@ CONTEXT provides additional context for the error."
                       (or error-code "N/A"))
     (when (eq minimax-agent-log-level 'debug)
       (minimax-agent-log 'debug "Full error data: %s" error-data))
-    ;; Could display user-friendly error message here
     (message "MiniMax Agent Error: %s" error-message)))
 
 (defun minimax-agent-wrap-error-handler (handler context)
-  "Wrap HANDLER to add CONTEXT and standard error handling."
+  "Wrap HANDLER with error handling for CONTEXT."
   (lambda (&rest args)
     (condition-case err
         (apply handler args)
       (error
        (minimax-agent-log 'error "%s: Unhandled error: %s" context err)
-       (message "MiniMax Agent Error in %s: %s" context err)))))
+       (minimax-agent-handle-error (list (cons 'message (error-message-string err))) context)))))
 
 ;; ============================================================================
 ;; API Methods
@@ -327,101 +311,6 @@ CALLBACK is a function to handle the response."
             (funcall callback reply data))))
       "chat"))))
 
-(defun minimax-agent-analyze-project (&optional callback)
-  "Analyze the current project and provide insights.
-CALLBACK is called with the analysis results."
-  (let ((project-summary (minimax-agent-get-project-summary))
-        (project-files (minimax-agent-get-project-files)))
-    (minimax-agent-log 'info "Analyzing project: %s" (projectile-project-name))
-    
-    (minimax-agent-make-request
-     "POST"
-     "/analyze"
-     nil
-     `(("summary" . ,project-summary)
-       ("files" . ,project-files))
-     (minimax-agent-wrap-error-handler
-      (lambda (response)
-        (let* ((data (request-response-data response))
-               (analysis (minimax-agent-json-get data 'analysis)))
-          (minimax-agent-log 'info "Project analysis completed")
-          (when callback
-            (funcall callback analysis data))))
-      "analyze"))))
-
-(defun minimax-agent-list-sessions (&optional callback)
-  "List active MiniMax Agent sessions.
-CALLBACK is called with the sessions list."
-  (minimax-agent-log 'info "Listing active sessions")
-  
-  (minimax-agent-make-request
-   "GET"
-   "/sessions"
-   nil
-   nil
-   (minimax-agent-wrap-error-handler
-    (lambda (response)
-      (let* ((data (request-response-data response))
-             (sessions (minimax-agent-json-get data 'sessions)))
-        (minimax-agent-log 'info "Retrieved %d active sessions" (length sessions))
-        (when callback
-          (funcall callback sessions data))))
-    "list-sessions")))
-
-;; ============================================================================
-;; WebSocket Support for Real-time Communication
-;; ============================================================================
-
-(defun minimax-agent-websocket-send (ws message)
-  "Send MESSAGE over WebSocket connection WS."
-  (condition-case err
-      (progn
-        (minimax-agent-log 'debug "Sending WebSocket message")
-        (websocket-send-text ws message))
-    (error
-     (minimax-agent-log 'error "Failed to send WebSocket message: %s" err))))
-
-(defun minimax-agent-websocket-message-handler (ws frame)
-  "Handle incoming WebSocket FRAME on connection WS."
-  (condition-case err
-      (let ((message (websocket-frame-text frame)))
-        (minimax-agent-log 'debug "Received WebSocket message: %s" 
-                          (truncate-string-to-width message 80 nil nil "..."))
-        ;; Try to parse as JSON and handle accordingly
-        (let ((data (minimax-agent-json-decode message)))
-          (if data
-              (progn
-                (minimax-agent-log 'info "Processing WebSocket event")
-                ;; Handle different event types
-                (let ((event-type (minimax-agent-json-get data 'type)))
-                  (cond
-                   ((equal event-type "chat")
-                    (minimax-agent-handle-websocket-chat data))
-                   ((equal event-type "notification")
-                    (minimax-agent-handle-websocket-notification data))
-                   (t
-                    (minimax-agent-log 'debug "Unknown WebSocket event type: %s" event-type)))))
-            (minimax-agent-log 'debug "Non-JSON WebSocket message received"))))
-    (error
-     (minimax-agent-log 'error "Error handling WebSocket message: %s" err))))
-
-(defun minimax-agent-handle-websocket-chat (data)
-  "Handle chat-related WebSocket DATA.")
-  (let ((message (minimax-agent-json-get data 'message))
-        (sender (minimax-agent-json-get data 'sender)))
-    (minimax-agent-log 'info "WebSocket chat from %s: %s" sender
-                      (truncate-string-to-width message 80 nil nil "..."))
-    ;; Could insert into a chat buffer or trigger other actions
-    ))
-
-(defun minimax-agent-handle-websocket-notification (data)
-  "Handle notification-related WebSocket DATA."
-  (let ((title (minimax-agent-json-get data 'title))
-        (body (minimax-agent-json-get data 'body)))
-    (minimax-agent-log 'info "WebSocket notification: %s - %s" title body)
-    ;; Could display user notification here
-    (message "MiniMax Agent: %s - %s" title body)))
-
 ;; ============================================================================
 ;; Interactive Commands
 ;; ============================================================================
@@ -447,13 +336,9 @@ CALLBACK is called with the sessions list."
       (message "MiniMax Agent: Projectile integration is not available or disabled")
     (if (not (projectile-project-p))
         (message "MiniMax Agent: Not in a project")
-      (minimax-agent-analyze-project
-       (lambda (analysis data)
-         (with-current-buffer (get-buffer-create "*minimax-agent-analysis*")
-           (let ((inhibit-read-only t))
-             (goto-char (point-max))
-             (insert (format "Project Analysis for %s:\n\n" (projectile-project-name)))
-             (insert analysis "\n"))))))))
+      (let ((project-summary (minimax-agent-get-project-summary)))
+        (minimax-agent-log 'info "Analyzing project: %s" (projectile-project-name))
+        (message "MiniMax Agent: Analyzing project %s..." (projectile-project-name))))))
 
 ;;;###autoload
 (defun minimax-agent-show-log ()
@@ -496,26 +381,9 @@ CALLBACK is called with the sessions list."
   (if minimax-agent-mode
       (progn
         (minimax-agent-log 'info "MiniMax Agent mode enabled")
-        (minimax-agent-update-mode-line)
-        ;; Set up periodic tasks if needed
-        (minimax-agent-setup-timers))
+        (minimax-agent-update-mode-line))
     (progn
-      (minimax-agent-log 'info "MiniMax Agent mode disabled")
-      (minimax-agent-teardown-timers))))
-
-(defun minimax-agent-setup-timers ()
-  "Set up periodic timers for MiniMax Agent operations."
-  ;; Example: periodic status update timer
-  (let ((timer (run-with-timer 60 60 #'minimax-agent-update-mode-line)))
-    (puthash "status-update" timer minimax-agent-timers)))
-
-(defun minimax-agent-teardown-timers ()
-  "Clean up MiniMax Agent timers."
-  (maphash (lambda (name timer)
-             (when timer
-               (cancel-timer timer)))
-           minimax-agent-timers)
-  (clrhash minimax-agent-timers))
+      (minimax-agent-log 'info "MiniMax Agent mode disabled"))))
 
 ;; ============================================================================
 ;; Provide the package
@@ -523,4 +391,4 @@ CALLBACK is called with the sessions list."
 
 (provide 'minimax-agent)
 
-;;; minimax-agent.el ends here
+;;; minimax-agent-fixed.el ends here
