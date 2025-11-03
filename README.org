@@ -1,0 +1,310 @@
+#+TITLE: MiniMax Agent for Emacs
+
+A comprehensive Emacs package that integrates MiniMax AI assistant directly into your Emacs workflow.
+
+* Table of Contents :TOC:
+- [[#features][Features]]
+- [[#installation][Installation]]
+- [[#configuration][Configuration]]
+- [[#usage][Usage]]
+- [[#customization][Customization]]
+- [[#troubleshooting][Troubleshooting]]
+- [[#contributing][Contributing]]
+- [[#license][License]]
+
+* Features
+
+- **Intelligent Code Completion**: Get context-aware completions and suggestions
+- **Interactive Chat Interface**: Direct communication with MiniMax AI
+- **Code Analysis**: Understand and explain code snippets
+- **Seamless Integration**: Works with existing Emacs workflows
+- **Customizable Settings**: Extensive customization options
+
+* Installation
+
+**Prerequisites**
+
+- Emacs 27.1 or later
+- Valid MiniMax API key
+
+**Method 1: Manual Installation**
+
+1. Download the package files:
+   #+begin_src bash
+   # Copy minimax-agent.el to your Emacs directory
+   cp minimax-agent.el ~/.emacs.d/lisp/
+   #+end_src
+
+2. Add to your Emacs configuration (~/.emacs or ~/.emacs.d/init.el):
+   #+begin_src emacs-lisp
+   (add-to-list 'load-path "~/.emacs.d/lisp/")
+   (require 'minimax-agent)
+   (minimax-agent-mode 1)
+   #+end_src
+
+**Method 2: Package.el (if published to MELPA)**
+
+#+begin_src emacs-lisp
+(use-package minimax-agent
+  :ensure t
+  :init
+  (minimax-agent-mode 1)
+  :config
+  ;; Configuration options
+  (setq minimax-agent-api-key "your-api-key-here"))
+#+end_src
+
+**Method 3: Straight.el**
+
+#+begin_src emacs-lisp
+(use-package minimax-agent
+  :straight (minimax-agent :type git :host github :repo "minimax/minimax-agent-emacs")
+  :init
+  (minimax-agent-mode 1))
+#+end_src
+
+* Configuration
+
+**API Key Setup**
+
+You can configure your MiniMax API key in several ways:
+
+1. **Customization variable**:
+   #+begin_src emacs-lisp
+   (setq minimax-agent-api-key "your-api-key-here")
+   #+end_src
+
+2. **Environment variable**:
+   #+begin_src bash
+   export MINIMAX_API_KEY="your-api-key-here"
+   #+end_src
+
+3. **Secure with auth-source**:
+   #+begin_src emacs-lisp
+   (require 'auth-source)
+   (let ((secret (auth-source-pick-first-password
+                  :host "minimax.chat"
+                  :user "api-key")))
+     (when secret
+       (setq minimax-agent-api-key secret)))
+   #+end_src
+
+**Basic Configuration**
+
+#+begin_src emacs-lisp
+;; Enable the mode globally
+(minimax-agent-mode 1)
+
+;; Customize settings
+(setq minimax-agent-model "abab6.5s-chat")
+(setq minimax-agent-temperature 0.7)
+(setq minimax-agent-max-tokens 2048)
+(setq minimax-agent-timeout 30)
+#+end_src
+
+* Usage
+
+**Key Commands**
+
+- =M-x minimax-agent-complete=: Get code completion for current context
+- =M-x minimax-agent-chat=: Start interactive chat with MiniMax AI
+- =C-c m c=: Default keybinding for completion
+- =C-c m C-c=: Default keybinding for chat
+
+**Interactive Usage**
+
+1. **Code Completion**:
+   - Position cursor where you want completion
+   - Run =minimax-agent-complete=
+   - Enter your prompt describing what you need
+
+2. **Chat Interface**:
+   - Run =minimax-agent-chat=
+   - Type your message and press Enter
+   - Continue conversation for context-aware responses
+
+**Programmatic Usage**
+
+#+begin_src emacs-lisp
+;; Get completion programmatically
+(let ((completion (minimax-agent-complete "Explain this regex pattern")))
+  (message "Explanation: %s" completion))
+
+;; Send chat message
+(minimax-agent-chat "Help me optimize this function")
+#+end_src
+
+* Customization
+
+**Available Customization Variables**
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| =minimax-agent-api-key= | API key for authentication | nil |
+| =minimax-agent-base-url= | Base URL for API endpoints | =https://api.minimax.chat/v1= |
+| =minimax-agent-timeout= | Request timeout in seconds | 30 |
+| =minimax-agent-max-tokens= | Maximum tokens per request | 2048 |
+| =minimax-agent-temperature= | Creativity level (0.0-2.0) | 0.7 |
+| =minimax-agent-model= | Model to use for completions | =abab6.5s-chat= |
+| =minimax-agent-enable-context= | Include buffer context | t |
+| =minimax-agent-log-level= | Logging level | info |
+
+**Advanced Configuration**
+
+#+begin_src emacs-lisp
+;; Custom key bindings
+(add-hook 'minimax-agent-mode-hook
+  (lambda ()
+    (local-set-key (kbd "C-c m p") 'minimax-agent-complete)
+    (local-set-key (kbd "C-c m C-p") 'minimax-agent-chat)))
+
+;; Custom request preparation
+(defun my-minimax-context-function ()
+  "Custom context extraction function."
+  (when (eq major-mode 'python-mode)
+    (buffer-substring (max (point-min) (- (point) 2000))
+                     (point))))
+
+;; Use custom context function
+(setq minimax-agent-enable-context nil)  ; Disable default context
+(add-hook 'python-mode-hook
+  (lambda ()
+    (when minimax-agent-mode
+      (minimax-agent-set-context-function 'my-minimax-context-function))))
+#+end_src
+
+* Troubleshooting
+
+**Common Issues**
+
+1. **"No API key found" error**:
+   - Ensure =minimax-agent-api-key= is set or =MINIMAX_API_KEY= environment variable exists
+   - Check that your API key is valid and active
+
+2. **Connection timeout**:
+   - Increase =minimax-agent-timeout= value
+   - Check your internet connection
+   - Verify =minimax-agent-base-url= is correct
+
+3. **Poor completion quality**:
+   - Adjust =minimax-agent-temperature= (lower = more focused, higher = more creative)
+   - Provide more specific prompts
+   - Enable context inclusion for better understanding
+
+4. **Integration not working**:
+   - Verify package is loaded: =M-x describe-package RET minimax-agent=
+   - Check mode is enabled: =M-: minimax-agent-mode=
+   - Review error messages in =*Messages*= buffer
+
+**Debug Mode**
+
+Enable debug logging to troubleshoot issues:
+
+#+begin_src emacs-lisp
+(setq minimax-agent-log-level 'debug)
+;; This will show detailed request/response information in the *Messages* buffer
+#+end_src
+
+**Error Recovery**
+
+If you encounter errors, try:
+
+1. Restart MiniMax Agent mode:
+   #+begin_src emacs-lisp
+   (minimax-agent-mode 0)
+   (minimax-agent-mode 1)
+   #+end_src
+
+2. Clear conversation history:
+   #+begin_src emacs-lisp
+   (setq minimax-agent--conversation-history '())
+   #+end_src
+
+3. Reset internal state:
+   #+begin_src emacs-lisp
+   (setq minimax-agent--api-key-cache nil)
+   #+end_src
+
+* Contributing
+
+We welcome contributions! Here's how to get started:
+
+1. **Fork the repository**
+2. **Create a feature branch**: =git checkout -b feature/amazing-feature=
+3. **Make your changes**
+4. **Test thoroughly**: Ensure your changes work with different Emacs versions
+5. **Submit a pull request**
+
+**Development Setup**
+
+#+begin_src bash
+# Clone your fork
+git clone https://github.com/your-username/minimax-agent-emacs.git
+cd minimax-agent-emacs
+
+# Install development dependencies
+emacs -batch -eval "(progn
+  (require 'package)
+  (package-initialize)
+  (add-to-list 'package-archives '(\"melpa\" . \"https://melpa.org/packages/\"))
+  (package-refresh-contents)
+  (package-install 'request)
+  (package-install 'json))"
+#+end_src
+
+**Running Tests**
+
+#+begin_src bash
+# Run tests
+emacs -batch -l test/minimax-agent-test.el -f ert-run-tests-batch-and-exit
+
+# Byte compile the package
+emacs -batch -f batch-byte-compile minimax-agent.el
+#+end_src
+
+**Code Style**
+
+- Follow Emacs Lisp conventions
+- Add docstrings to all public functions
+- Include test cases for new features
+- Use =defvar= for internal variables
+- Prefix internal functions with =minimax-agent--=
+
+* License
+
+This project is licensed under the GNU General Public License v3.0 - see the [[file:LICENSE][LICENSE]] file for details.
+
+**Copyright Notice**
+
+Copyright (C) 2025 MiniMax Agent Package Contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+* Support
+
+- **Documentation**: See this README and inline docstrings
+- **Issues**: Report bugs and feature requests on GitHub
+- **Discussions**: Join our community discussions for help and ideas
+
+* Changelog
+
+**v1.0.0** (2025-11-01)
+- Initial release
+- Core completion and chat functionality
+- Basic customization options
+- Documentation and installation guides
+
+---
+
+*Happy coding with MiniMax Agent!* 🚀

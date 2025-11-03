@@ -1,0 +1,73 @@
+# Byte-compiled files
+*.elc
+*.elc~
+
+# Compiled dynamic libraries
+*.so
+*.dylib
+
+# Executable binaries
+*~
+*.exe
+*.dll
+
+# Package files
+*.tar
+*.tar.gz
+*.zip
+
+# Temporary files
+*.tmp
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Auto-generated files
+auto-save-list
+abbrev_defs
+session.*
+
+# Emacs backup files
+#*\#
+\#*\#
+
+# Emacs lock files
+.#*
+
+# Flycheck temporary files
+flycheck_*
+
+# Projectile files
+.projectile
+
+# User configuration
+.emacs.desktop
+.emacs.desktop.lock
+*.el~
+
+# Local variables
+.cl-history
+
+# Package archives
+*.archive
+
+# Generated documentation
+*.info
+*.dvi
+*.pdf
+
+# Backup files
+*~
+\#*\#
+
+# Test files
+test/*.elc
+test/output/
+
+# Development files
+develop/
+tmp/
+temp/
+output/
+logs/
