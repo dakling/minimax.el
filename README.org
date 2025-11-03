@@ -1,6 +1,7 @@
 #+TITLE: MiniMax Agent for Emacs
 
 A comprehensive Emacs package that integrates MiniMax AI assistant directly into your Emacs workflow.
+This package was written entirely by Minimax.
 
 * Table of Contents :TOC:
 - [[#features][Features]]
@@ -11,6 +12,8 @@ A comprehensive Emacs package that integrates MiniMax AI assistant directly into
 - [[#troubleshooting][Troubleshooting]]
 - [[#contributing][Contributing]]
 - [[#license][License]]
+- [[#support][Support]]
+- [[#changelog][Changelog]]
 
 * Features
 
